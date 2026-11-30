@@ -8,8 +8,8 @@ const TITLES = {
 };
 
 export default function TopBar({
-  mode,
-  setMode,
+  mode: _mode,
+  setMode: _setMode,
   onNewChat,
   isSidebarOpen = true,
   onToggleSidebar,
@@ -37,34 +37,6 @@ export default function TopBar({
       </div>
 
       <div className="flex items-center gap-3">
-        {/* Small Live/Replay segmented toggle */}
-        <div className="inline-flex items-center bg-[#F1F5F9] border border-[#E2E8F0] rounded-lg p-0.5 text-xs">
-          <button
-            type="button"
-            onClick={() => setMode && setMode('live')}
-            className={`px-2.5 py-1 rounded-[6px] transition-all ${
-              mode === 'live'
-                ? 'bg-white text-[#2563EB] font-semibold border border-[#E2E8F0] shadow-none'
-                : 'text-[#64748B] hover:text-[#0F172A] border border-transparent'
-            }`}
-            title="Execute live agent queries via API"
-          >
-            Live
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode && setMode('replay')}
-            className={`px-2.5 py-1 rounded-[6px] transition-all ${
-              mode === 'replay'
-                ? 'bg-white text-[#2563EB] font-semibold border border-[#E2E8F0] shadow-none'
-                : 'text-[#64748B] hover:text-[#0F172A] border border-transparent'
-            }`}
-            title="Use pre-recorded golden responses"
-          >
-            Replay
-          </button>
-        </div>
-
         {/* New chat button */}
         <button
           type="button"

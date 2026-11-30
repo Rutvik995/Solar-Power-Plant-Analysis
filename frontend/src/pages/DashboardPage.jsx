@@ -64,6 +64,42 @@ const KPI_GLOSSARY = {
   openAlerts: 'Flagged inverter-days exhibiting zero power generation under daylight or reported critical fault status codes.',
 };
 
+const shiftIsoDate = (isoDate, deltaDays) => {
+  const d = new Date(`${isoDate}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + deltaDays);
+  return d.toISOString().slice(0, 10);
+};
+
+const buildMonthPresets = (minDate, maxDate) => {
+  if (!minDate || !maxDate || minDate > maxDate) return [];
+  const [minY, minM] = minDate.split('-').map(Number);
+  const [maxY, maxM] = maxDate.split('-').map(Number);
+  const months = [];
+  let y = minY;
+  let m = minM;
+  while (y < maxY || (y === maxY && m <= maxM)) {
+    const first = `${y}-${String(m).padStart(2, '0')}-01`;
+    const lastDateObj = new Date(Date.UTC(y, m, 0));
+    const last = lastDateObj.toISOString().slice(0, 10);
+    const label = new Date(Date.UTC(y, m - 1, 1)).toLocaleString('en-US', {
+      month: 'long',
+      timeZone: 'UTC',
+    });
+    months.push({
+      id: `month:${y}-${String(m).padStart(2, '0')}`,
+      label,
+      start: first < minDate ? minDate : first,
+      end: last > maxDate ? maxDate : last,
+    });
+    m += 1;
+    if (m > 12) {
+      m = 1;
+      y += 1;
+    }
+  }
+  return months;
+};
+
 export default function DashboardPage() {
   const [searchParams, setSearchParams] = useSearchParams();
 
@@ -76,22 +112,37 @@ export default function DashboardPage() {
   } = useQuery({
     queryKey: ['meta'],
     queryFn: fetchMeta,
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
-  const minDate = meta?.min_date || '2026-08-01';
-  const maxDate = meta?.max_date || '2026-09-26';
+  const minDate = meta?.min_log_date || meta?.min_date || '2026-07-01';
+  const maxDate = meta?.max_log_date || meta?.max_date || '2026-12-01';
+  const hasExplicitDates = Boolean(searchParams.get('start')) && Boolean(searchParams.get('end'));
+  const datesReady = Boolean(meta) || hasExplicitDates;
 
   // Default range = the last 28 days of data
   const defaultRange = useMemo(() => {
-    const end = maxDate;
-    const dEnd = new Date(end);
-    const dStart = new Date(dEnd);
-    dStart.setDate(dStart.getDate() - 27); // 28 calendar days inclusive
+    const shifted = shiftIsoDate(maxDate, -27); // 28 calendar days inclusive
     return {
-      start: dStart.toISOString().slice(0, 10),
-      end,
+      start: shifted < minDate ? minDate : shifted,
+      end: maxDate,
     };
-  }, [maxDate]);
+  }, [minDate, maxDate]);
+
+  // Dynamic month presets spanning [minDate, maxDate]
+  const monthPresets = useMemo(() => buildMonthPresets(minDate, maxDate), [minDate, maxDate]);
+  const presetList = useMemo(
+    () => [
+      { id: 'last7', label: '7D' },
+      { id: 'last28', label: '28D' },
+      { id: 'last30', label: '30D' },
+      ...monthPresets,
+      { id: 'all', label: 'All' },
+    ],
+    [monthPresets]
+  );
 
   // URL query params state
   const activeTab = searchParams.get('tab') || 'overview';
@@ -123,11 +174,9 @@ export default function DashboardPage() {
   // Preset handlers
   const handlePreset = (preset) => {
     if (preset === 'last7') {
-      const dEnd = new Date(maxDate);
-      const dStart = new Date(dEnd);
-      dStart.setDate(dStart.getDate() - 6);
+      const shifted = shiftIsoDate(maxDate, -6);
       updateFilters({
-        start: dStart.toISOString().slice(0, 10),
+        start: shifted < minDate ? minDate : shifted,
         end: maxDate,
       });
     } else if (preset === 'last28') {
@@ -136,38 +185,26 @@ export default function DashboardPage() {
         end: defaultRange.end,
       });
     } else if (preset === 'last30') {
-      const dEnd = new Date(maxDate);
-      const dStart = new Date(dEnd);
-      dStart.setDate(dStart.getDate() - 29);
+      const shifted = shiftIsoDate(maxDate, -29);
       updateFilters({
-        start: dStart.toISOString().slice(0, 10),
+        start: shifted < minDate ? minDate : shifted,
         end: maxDate,
-      });
-    } else if (preset === 'july') {
-      updateFilters({
-        start: '2026-07-01',
-        end: '2026-07-31',
-      });
-    } else if (preset === 'august') {
-      updateFilters({
-        start: '2026-08-01',
-        end: '2026-08-31',
-      });
-    } else if (preset === 'september') {
-      updateFilters({
-        start: '2026-09-01',
-        end: maxDate < '2026-09-30' ? maxDate : '2026-09-30',
-      });
-    } else if (preset === 'october') {
-      updateFilters({
-        start: '2026-10-01',
-        end: maxDate < '2026-10-31' ? maxDate : '2026-10-31',
       });
     } else if (preset === 'all') {
       updateFilters({
         start: minDate,
         end: maxDate,
       });
+    } else {
+      const matchedMonth = monthPresets.find(
+        (mp) => mp.id === preset || mp.label.toLowerCase() === String(preset).toLowerCase()
+      );
+      if (matchedMonth) {
+        updateFilters({
+          start: matchedMonth.start,
+          end: matchedMonth.end,
+        });
+      }
     }
   };
 
@@ -184,13 +221,15 @@ export default function DashboardPage() {
   // Overview Query
   const {
     data: overview,
-    isLoading: overviewLoading,
+    isLoading: overviewQueryLoading,
     error: overviewError,
     refetch: refetchOverview,
   } = useQuery({
     queryKey: ['dashboard', 'overview', queryParams],
     queryFn: () => fetchDashboardOverview(queryParams),
+    enabled: datesReady,
   });
+  const overviewLoading = !datesReady || overviewQueryLoading;
 
   // Sorting for plants ranking table
   const sortedPlants = useMemo(() => {
@@ -312,27 +351,32 @@ export default function DashboardPage() {
             </div>
 
             {/* Presets */}
-            <div className="hidden lg:flex items-center gap-1 border-l border-[#E2E8F0] pl-2.5">
+            <div className="hidden lg:flex flex-wrap items-center gap-1 border-l border-[#E2E8F0] pl-2.5">
               <span className="text-xs text-[#64748B] mr-1">Presets:</span>
-              {[
-                { id: 'last7', label: '7D' },
-                { id: 'last28', label: '28D' },
-                { id: 'last30', label: '30D' },
-                { id: 'july', label: 'July' },
-                { id: 'august', label: 'August' },
-                { id: 'september', label: 'September' },
-                { id: 'october', label: 'October' },
-                { id: 'all', label: 'All' },
-              ].map((p) => (
-                <button
-                  key={p.id}
-                  type="button"
-                  onClick={() => handlePreset(p.id)}
-                  className="px-2 py-1 text-xs font-medium rounded-md bg-[#F8FAFC] border border-[#E2E8F0] text-[#0F172A] hover:bg-[#EFF6FF] hover:border-[#2563EB]/30 transition-colors"
-                >
-                  {p.label}
-                </button>
-              ))}
+              {presetList.map((p) => {
+                const isActive =
+                  p.start && p.end
+                    ? startDate === p.start && endDate === p.end
+                    : p.id === 'last28'
+                    ? startDate === defaultRange.start && endDate === defaultRange.end
+                    : p.id === 'all'
+                    ? startDate === minDate && endDate === maxDate
+                    : false;
+                return (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => handlePreset(p.id)}
+                    className={`px-2 py-1 text-xs font-medium rounded-md border transition-colors ${
+                      isActive
+                        ? 'bg-[#EFF6FF] border-[#2563EB] text-[#2563EB]'
+                        : 'bg-[#F8FAFC] border-[#E2E8F0] text-[#0F172A] hover:bg-[#EFF6FF] hover:border-[#2563EB]/30'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                );
+              })}
             </div>
 
             {/* Date Inputs */}
@@ -925,7 +969,7 @@ export default function DashboardPage() {
       )}
 
       {/* PLANT DETAIL TAB CONTENT */}
-      {activeTab === 'plant' && (
+      {activeTab === 'plant' && datesReady && (
         <PlantDetailView
           plantId={selectedPlant}
           startDate={startDate}
