@@ -21,7 +21,7 @@ export default function TopBar({
       : TITLES[location.pathname] || 'Solar Intelligence';
 
   return (
-    <header className="h-14 bg-white border-b border-[#E2E8F0] px-6 flex items-center justify-between sticky top-0 z-20">
+    <header className="h-14 bg-white border-b border-[#E2E8F0] px-6 flex items-center justify-between sticky top-0 z-20 shrink-0">
       <div className="flex items-center gap-2.5">
         {onToggleSidebar && !isSidebarOpen && (
           <button

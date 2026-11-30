@@ -28,12 +28,12 @@ export default function AppLayout() {
   };
 
   return (
-    <div className="flex min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <div className="flex h-screen overflow-hidden bg-[#F8FAFC] text-[#0F172A]">
       <Sidebar
         isOpen={isSidebarOpen}
         onToggle={handleToggleSidebar}
       />
-      <div className="flex-1 flex flex-col min-w-0 bg-[#F8FAFC]">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 bg-[#F8FAFC]">
         <TopBar
           mode={mode}
           setMode={setMode}
@@ -41,7 +41,7 @@ export default function AppLayout() {
           isSidebarOpen={isSidebarOpen}
           onToggleSidebar={handleToggleSidebar}
         />
-        <main className="flex-1 p-6 overflow-y-auto bg-[#F8FAFC]">
+        <main className="flex-1 min-h-0 p-6 overflow-y-auto overscroll-contain bg-[#F8FAFC]">
           <Outlet context={{ mode, setMode, onNewChat: handleNewChat }} />
         </main>
       </div>

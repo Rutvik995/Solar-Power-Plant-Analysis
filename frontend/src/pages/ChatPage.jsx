@@ -445,14 +445,14 @@ export default function ChatPage() {
   }, [isRunning, liveRunData, activeMessage]);
 
   return (
-    <div className="flex h-[calc(100vh-3.5rem-3rem)] gap-4">
+    <div className="flex h-full min-h-0 gap-4">
       {/* =========================================================================
           LEFT / CENTER: Chat Thread
       ========================================================================= */}
-      <div className="flex-1 flex flex-col bg-white border border-[#E2E8F0] rounded-lg overflow-hidden min-w-0 shadow-none">
+      <div className="flex-1 flex flex-col bg-white border border-[#E2E8F0] rounded-lg overflow-hidden min-w-0 min-h-0 shadow-none">
         {/* General Error banner */}
         {generalError && (
-          <div className="p-3 bg-[#FEF2F2] border-b border-[#FCA5A5] text-[#DC2626] text-xs flex items-center justify-between">
+          <div className="p-3 bg-[#FEF2F2] border-b border-[#FCA5A5] text-[#DC2626] text-xs flex items-center justify-between shrink-0">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 shrink-0 text-[#DC2626]" />
               <span>{generalError}</span>
@@ -468,7 +468,10 @@ export default function ChatPage() {
         )}
 
         {/* Message Thread Scroll Area */}
-        <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-white">
+        <div
+          data-testid="chat-messages-scroll"
+          className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4 bg-white"
+        >
           {loadingMessages ? (
             <div className="space-y-4 py-6">
               <div className="flex justify-end">
@@ -996,7 +999,7 @@ export default function ChatPage() {
         </div>
 
         {/* Input Bar */}
-        <div className="p-3 border-t border-[#E2E8F0] bg-white">
+        <div className="p-3 border-t border-[#E2E8F0] bg-white shrink-0">
           <div className="flex items-center gap-2">
             <textarea
               rows={1}
@@ -1065,7 +1068,7 @@ export default function ChatPage() {
           </div>
 
           {/* Panel Content */}
-          <div className="flex-1 overflow-y-auto p-4 space-y-4 bg-white">
+          <div className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 space-y-4 bg-white">
             {activeTrace ? (
               <>
                 {/* Budget Progress bar out of 12 */}
