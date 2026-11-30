@@ -97,9 +97,42 @@ def compute_kpis(
                 metrics_summary["expected_yield_kwh"] = exp_all
                 metrics_summary["all_plants_expected_yield_kwh"] = exp_all
 
-    summary_text = f"Computed {period} KPIs at {level} level."
-    if "all_plants_total_yield_kwh" in metrics_summary:
-        summary_text += f" Total yield across all plants: {metrics_summary['all_plants_total_yield_kwh']} kWh."
+    if level == "block" and not df_agg.empty:
+        df_sorted = df_agg.sort_values(by="performance_ratio", ascending=True)
+        blocks_data = df_sorted.to_dict(orient="records")
+        worst_row = df_sorted.iloc[0]
+        best_row = df_sorted.iloc[-1]
+        spread = float(best_row["performance_ratio"] - worst_row["performance_ratio"])
+        is_tie = spread <= 0.001
+
+        worst_bname = str(worst_row.get("block_name") or f"Block {worst_row.get('block_id')}")
+        best_bname = str(best_row.get("block_name") or f"Block {best_row.get('block_id')}")
+
+        metrics_summary["level"] = "block"
+        metrics_summary["blocks"] = blocks_data
+        metrics_summary["worst_block"] = worst_bname
+        metrics_summary["worst_block_pr"] = round(float(worst_row["performance_ratio"]), 4)
+        metrics_summary["best_block"] = best_bname
+        metrics_summary["best_block_pr"] = round(float(best_row["performance_ratio"]), 4)
+        metrics_summary["pr_spread"] = round(spread, 6)
+        metrics_summary["is_tie"] = is_tie
+        metrics_summary["tie_note"] = "All blocks have essentially equal PR (within 0.001)." if is_tie else ""
+
+        for _, b_row in df_sorted.iterrows():
+            b_name = b_row.get("block_name") or f"block_{b_row.get('block_id')}"
+            metrics_summary[f"{b_name}_pr"] = round(float(b_row.get("performance_ratio", 0)), 4)
+            metrics_summary[f"{b_name}_yield_kwh"] = round(float(b_row.get("total_daily_yield_kwh", 0)), 2)
+
+        summary_text = (
+            f"Computed block-level KPIs for Plant {df_agg.iloc[0].get('plant_id', '')}. "
+            f"All {len(df_agg)} blocks performed essentially equally (PR ~{worst_row.get('performance_ratio', 0):.4f})."
+            if is_tie
+            else f"Computed block-level KPIs. Worst block: {worst_bname} (PR {worst_row.get('performance_ratio', 0):.4f})."
+        )
+    else:
+        summary_text = f"Computed {period} KPIs at {level} level."
+        if "all_plants_total_yield_kwh" in metrics_summary:
+            summary_text += f" Total yield across all plants: {metrics_summary['all_plants_total_yield_kwh']} kWh."
 
     return {
         "summary": summary_text,

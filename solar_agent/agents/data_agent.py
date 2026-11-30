@@ -60,9 +60,16 @@ class DataAgent:
             if inputs.get("tool") == "get_plant_overview" or "level" in inputs:
                 from solar_agent.tools.data_tools import get_plant_overview
                 plant_ids = inputs.get("plant_ids")
+                block_names = inputs.get("block_names") or inputs.get("block_ids")
+                inverter_ids = inputs.get("inverter_ids") or inputs.get("named_inverter_ids")
                 level = inputs.get("level", "plants")
                 include_blocks = inputs.get("include_blocks", False)
-                overview_res = get_plant_overview(plant_ids=plant_ids, level=level)
+                overview_res = get_plant_overview(
+                    plant_ids=plant_ids,
+                    block_names=block_names,
+                    inverter_ids=inverter_ids,
+                    level=level,
+                )
                 tool_calls_made.append("get_plant_overview")
                 metrics = dict(overview_res.get("metrics") or {})
                 if "plants" in overview_res:

@@ -377,10 +377,13 @@ def aggregate_kpis(
             else ["inverter_id", "plant_id", "block_id"]
         )
     elif level == "block":
+        b_cols = ["block_id", "plant_id"]
+        if "block_name" in df.columns:
+            b_cols.append("block_name")
         group_cols = (
-            ["log_date", "block_id", "plant_id"]
+            ["log_date"] + b_cols
             if period == "daily"
-            else ["block_id", "plant_id"]
+            else b_cols
         )
     else:  # plant
         group_cols = ["log_date", "plant_id"] if period == "daily" else ["plant_id"]

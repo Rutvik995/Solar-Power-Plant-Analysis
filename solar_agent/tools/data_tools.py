@@ -888,11 +888,15 @@ from typing import Literal
 class GetPlantOverviewSchema(BaseModel):
     model_config = ConfigDict(extra="forbid")
     plant_ids: Optional[list[int]] = None
+    block_names: Optional[list[str]] = None
+    inverter_ids: Optional[list[str]] = None
     level: Literal["plants", "blocks", "inverters"] = "plants"
 
 
 def get_plant_overview(
     plant_ids: Optional[list[int]] = None,
+    block_names: Optional[list[str]] = None,
+    inverter_ids: Optional[list[str]] = None,
     level: str = "plants",
 ) -> dict[str, Any]:
     """
@@ -939,6 +943,7 @@ def get_plant_overview(
             df = pd.read_sql_query(text(sql), conn, params=params if params else None)
             plants_list = df.to_dict(orient="records")
             data_ref = DataStore.store(df)
+            most_inv_row = df.loc[df["inverter_count"].idxmax()] if not df.empty else {}
             metrics = {
                 "total_plants": len(df),
                 "total_blocks": int(df["block_count"].sum()) if not df.empty else 0,
@@ -946,6 +951,9 @@ def get_plant_overview(
                 "combined_capacity_mwp": round(float(df["capacity_mwp"].sum()), 2) if not df.empty else 0.0,
                 "total_rated_dc_kw": round(float(df["total_rated_dc_kw"].sum()), 2) if not df.empty else 0.0,
                 "total_rated_ac_kw": round(float(df["total_rated_ac_kw"].sum()), 2) if not df.empty else 0.0,
+                "most_inverters_plant_id": int(most_inv_row.get("plant_id", 0)) if not df.empty else 0,
+                "most_inverters_plant_name": str(most_inv_row.get("plant_name", "")) if not df.empty else "",
+                "most_inverters_count": int(most_inv_row.get("inverter_count", 0)) if not df.empty else 0,
             }
             return {
                 "level": "plants",
@@ -998,16 +1006,39 @@ def get_plant_overview(
             }
 
         elif level == "inverters":
-            i_filter = "WHERE i.plant_id = ANY(:plant_ids)" if plant_ids else ""
+            where_clauses = ["1=1"]
+            if plant_ids:
+                where_clauses.append("i.plant_id = ANY(:plant_ids)")
+                params["plant_ids"] = list(plant_ids)
+            if block_names:
+                b_expanded = []
+                for bn in block_names:
+                    b_expanded.append(bn)
+                    b_expanded.append(bn.replace(" ", "_"))
+                    b_expanded.append(bn.replace("_", " "))
+                    if bn.lower().startswith("block"):
+                        b_expanded.append(bn.split()[-1])
+                        b_expanded.append(bn.split("_")[-1])
+                where_clauses.append("(b.block_name = ANY(:block_names) OR REPLACE(b.block_name, '_', ' ') = ANY(:block_names))")
+                params["block_names"] = list(set(b_expanded))
+            if inverter_ids:
+                where_clauses.append("(i.inverter_id = ANY(:inverter_ids) OR UPPER(i.inverter_id) = ANY(:inverter_ids_upper))")
+                params["inverter_ids"] = list(inverter_ids)
+                params["inverter_ids_upper"] = [str(x).upper() for x in inverter_ids]
+
+            where_str = " AND ".join(where_clauses)
             sql = f"""
             SELECT
                 i.inverter_id,
                 b.block_name,
+                p.plant_name,
+                p.plant_id,
                 CAST(i.rated_dc_kw AS FLOAT) AS rated_dc_kw,
                 CAST(i.rated_ac_kw AS FLOAT) AS rated_ac_kw
             FROM inverters i
             JOIN blocks b ON i.block_id = b.block_id
-            {i_filter}
+            JOIN plants p ON i.plant_id = p.plant_id
+            WHERE {where_str}
             ORDER BY i.plant_id, i.block_id, i.inverter_id
             """
             df = pd.read_sql_query(text(sql), conn, params=params if params else None)
@@ -1017,10 +1048,31 @@ def get_plant_overview(
             data_ref = DataStore.store(capped_df)
             metrics = {
                 "total_count": total_count,
+                "total_inverters": total_count,
                 "returned_count": len(capped_df),
                 "total_rated_dc_kw": round(float(df["rated_dc_kw"].sum()), 2) if not df.empty else 0.0,
                 "total_rated_ac_kw": round(float(df["rated_ac_kw"].sum()), 2) if not df.empty else 0.0,
+                "inverter_ids": df["inverter_id"].tolist(),
+                "items": inverters_list,
             }
+            if len(df) == 1:
+                row = df.iloc[0]
+                metrics["inverter_id"] = str(row["inverter_id"])
+                metrics["block_name"] = str(row["block_name"])
+                metrics["plant_name"] = str(row["plant_name"])
+                metrics["plant_id"] = int(row["plant_id"])
+                metrics["rated_dc_kw"] = float(row["rated_dc_kw"])
+                metrics["rated_ac_kw"] = float(row["rated_ac_kw"])
+                summary = (
+                    f"Inverter {row['inverter_id']} belongs to {row['block_name']} in {row['plant_name']} "
+                    f"(Plant {row['plant_id']}) with rated capacity of {row['rated_dc_kw']} kW DC ({row['rated_ac_kw']} kW AC)."
+                )
+            elif block_names:
+                inv_summary = ", ".join(f"{r['inverter_id']} ({r['rated_dc_kw']} kW DC)" for r in inverters_list)
+                summary = f"Retrieved {total_count} inverters in {block_names[0]}: {inv_summary}."
+            else:
+                summary = f"Retrieved {len(capped_df)} inverters (total {total_count} matching)."
+
             return {
                 "level": "inverters",
                 "inverters": inverters_list,
@@ -1030,7 +1082,7 @@ def get_plant_overview(
                 "returned_count": len(capped_df),
                 "data_coverage": data_coverage,
                 "metrics": metrics,
-                "summary": f"Retrieved {len(capped_df)} inverters (total {total_count} matching).",
+                "summary": summary,
             }
         else:
             raise ValueError(f"Invalid level '{level}'. Must be 'plants', 'blocks', or 'inverters'.")
@@ -1039,14 +1091,23 @@ def get_plant_overview(
 @tool(args_schema=GetPlantOverviewSchema)
 def get_plant_overview_tool(
     plant_ids: Optional[list[int]] = None,
+    block_names: Optional[list[str]] = None,
+    inverter_ids: Optional[list[str]] = None,
     level: str = "plants",
 ) -> dict:
     """
     Returns plant, block, or inverter structural overview and telemetry data coverage.
 
     Args:
-        plant_ids: Optional list of plant_id integers to filter.
-        level:     'plants', 'blocks', or 'inverters' (default: 'plants').
+        plant_ids:    Optional list of plant_id integers to filter.
+        block_names:  Optional list of block names to filter (e.g. ['Block A']).
+        inverter_ids: Optional list of inverter IDs to filter (e.g. ['P1_Block_C_INV_03']).
+        level:        'plants', 'blocks', or 'inverters' (default: 'plants').
     """
-    return get_plant_overview(plant_ids=plant_ids, level=level)
+    return get_plant_overview(
+        plant_ids=plant_ids,
+        block_names=block_names,
+        inverter_ids=inverter_ids,
+        level=level,
+    )
 
