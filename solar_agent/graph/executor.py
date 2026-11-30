@@ -350,7 +350,8 @@ class Executor:
             from solar_agent.tools.performance_tools import compute_kpis
 
             data_ref = inputs.get("data_ref")
-            if not data_ref or not DataStore.get(data_ref):
+            _cached = DataStore.get(data_ref) if data_ref else None
+            if _cached is None or (hasattr(_cached, "empty") and _cached.empty):
                 max_d = q.get_max_log_date()
                 min_d = max(q.get_min_log_date(), max_d - timedelta(days=29))
                 fetch_res = fetch_inverter_daily_tool.invoke({
