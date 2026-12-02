@@ -236,8 +236,8 @@ pip install -r requirements.txt
 Create `.env` in the project root:
 ```env
 # Database connection string (psycopg v3 driver)
-DATABASE_URL=postgresql+psycopg://postgres:123456789@localhost:5432/solardata
-CHAT_DATABASE_URL=postgresql+psycopg://postgres:123456789@localhost:5432/solardata
+DATABASE_URL=postgresql+psycopg://postgres:password@localhost:5432/solardata
+CHAT_DATABASE_URL=postgresql+psycopg://postgres:password@localhost:5432/solardata
 
 # LLM Provider Configuration
 LLM_PROVIDER=groq
